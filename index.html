@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ADE Mostaganem — Réclamations</title>
+
+  <!-- Bootstrap (gratuit) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+
+  <!-- Leaflet (gratuit) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    :root{
+      --bg1:#070B18;
+      --bg2:#071C2B;
+      --glow:#0bb3ff;
+      --card:#0c1630cc;
+      --text:#eaf6ff;
+      --muted:#b7d6ea;
+      --stroke:rgba(255,255,255,.10);
+    }
+    body{
+      min-height:100vh;
+      color:var(--text);
+      background:
+        radial-gradient(900px 600px at 20% 10%, rgba(11,179,255,.18), transparent 60%),
+        radial-gradient(800px 500px at 80% 20%, rgba(0,255,198,.10), transparent 60%),
+        linear-gradient(160deg, var(--bg1), var(--bg2));
+    }
+    .glass{
+      background: var(--card);
+      border:1px solid var(--stroke);
+      backdrop-filter: blur(10px);
+      border-radius: 16px;
+      box-shadow: 0 0 40px rgba(0,0,0,.35);
+    }
+    .brand-dot{
+      width:10px;height:10px;border-radius:50%;
+      background: var(--glow);
+      box-shadow: 0 0 16px rgba(11,179,255,.85);
+      display:inline-block;margin-right:10px;
+    }
+    .nav-link{color:var(--muted)!important}
+    .nav-link.active{color:var(--text)!important}
+    .btn-glow{
+      background: linear-gradient(90deg, rgba(11,179,255,.95), rgba(0,255,198,.80));
+      border:0;
+      color:#001018;
+      font-weight:700;
+      box-shadow: 0 0 22px rgba(11,179,255,.25);
+    }
+    .btn-outline-glow{
+      border:1px solid rgba(11,179,255,.55);
+      color:var(--text);
+      background: rgba(11,179,255,.08);
+    }
+    .btn-outline-glow:hover{
+      background: rgba(11,179,255,.15);
+      border-color: rgba(11,179,255,.75);
+    }
+    .small-muted{color:var(--muted); font-size:.92rem}
+    .chip{
+      display:inline-flex; align-items:center; gap:.5rem;
+      padding:.25rem .6rem; border-radius:999px;
+      border:1px solid var(--stroke);
+      background: rgba(255,255,255,.05);
+      font-size:.85rem;
+      color:var(--muted);
+    }
+    .status-dot{
+      width:10px; height:10px; border-radius:50%;
+      background:#ff4d4f;
+      box-shadow:0 0 14px rgba(255,77,79,.5);
+    }
+    .status-dot.ok{
+      background:#2ecc71;
+      box-shadow:0 0 14px rgba(46,204,113,.45);
+    }
+    .form-control,.form-select{
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.12);
+      color: var(--text);
+    }
+    .form-control:focus,.form-select:focus{
+      border-color: rgba(11,179,255,.75);
+      box-shadow: 0 0 0 .2rem rgba(11,179,255,.15);
+      background: rgba(255,255,255,.08);
+      color: var(--text);
+    }
+    .form-control::placeholder{color: rgba(183,214,234,.75)}
+    .section{display:none}
+    .section.active{display:block}
+    #mapNewReport, #mapStatus { height: 360px; border-radius: 14px; overflow:hidden; border:1px solid var(--stroke); }
+    .toast-container{position:fixed; right:16px; top:16px; z-index:9999}
+    .list-group-item{
+      background: rgba(255,255,255,.06);
+      border:1px solid rgba(255,255,255,.10);
+      color: var(--text);
+    }
+    footer{color: rgba(183,214,234,.7)}
+    a{color:#7fe0ff}
+  </style>
+</head>
+
+<body>
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Navbar -->
+  <nav class="navbar navbar-expand-lg navbar-dark py-3">
+    <div class="container">
+      <a class="navbar-brand fw-bold" href="#" onclick="go('home');return false;">
+        <span class="brand-dot"></span>ADE Mostaganem
+      </a>
+
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav"
+              aria-controls="nav" aria-expanded="false" aria-label="Menu">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+
+      <div class="collapse navbar-collapse" id="nav">
+        <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
+          <li class="nav-item"><a class="nav-link" id="link-home" href="#" onclick="go('home');return false;">Accueil</a></li>
+          <li class="nav-item"><a class="nav-link" id="link-new" href="#" onclick="go('new');return false;">Nouvelle réclamation</a></li>
+          <li class="nav-item"><a class="nav-link" id="link-track" href="#" onclick="go('track');return false;">Suivi dossier</a></li>
+          <li class="nav-item"><a class="nav-link" id="link-announce" href="#" onclick="go('announce');return false;">Annonces</a></li>
+          <li class="nav-item"><a class="nav-link" id="link-status" href="#" onclick="go('status');return false;">Carte & état</a></li>
+          <li class="nav-item ms-lg-2">
+            <a class="btn btn-sm btn-outline-glow" href="#" onclick="openAdmin();return false;">Admin</a>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container pb-5">
+
+    <!-- Header / status bar -->
+    <div class="glass p-3 p-md-4 mb-4">
+      <div class="d-flex flex-column flex-md-row gap-3 justify-content-between align-items-md-center">
+        <div>
+          <div class="h4 mb-1 fw-bold">Plateforme Réclamations & Incidents (Prototype)</div>
+          <div class="small-muted">
+            Coupures • Fuites • Qualité • Facture • Pression — avec géolocalisation
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <span class="chip">
+            <span class="status-dot" id="dot"></span>
+            <span id="connText">Connexion: inconnue</span>
+          </span>
+          <span class="chip">Serveur: <span id="baseUrlText">—</span></span>
+          <button class="btn btn-sm btn-outline-glow" onclick="checkHealth()">Tester serveur</button>
+          <button class="btn btn-sm btn-glow" onclick="go('new')">Déposer une réclamation</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Maintenance screen -->
+    <section class="section" id="sec-maintenance">
+      <div class="glass p-4">
+        <h3 class="fw-bold">Maintenance</h3>
+        <p class="small-muted" id="maintMsg">Maintenance en cours.</p>
+        <button class="btn btn-outline-glow" onclick="loadConfig(true)">Recharger</button>
+      </div>
+    </section>
+
+    <!-- Home -->
+    <section class="section active" id="sec-home">
+      <div class="row g-4">
+        <div class="col-lg-7">
+          <div class="glass p-4">
+            <h4 class="fw-bold mb-2">Bienvenue</h4>
+            <p class="small-muted mb-3">
+              Ce prototype permet aux citoyens de signaler rapidement une fuite, coupure, problème de qualité
+              ou de pression, avec une localisation GPS précise.
+            </p>
+
+            <div class="row g-3">
+              <div class="col-md-6">
+                <div class="glass p-3 h-100">
+                  <div class="fw-bold mb-1">📍 Localisation précise</div>
+                  <div class="small-muted">GPS + placement manuel sur carte.</div>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="glass p-3 h-100">
+                  <div class="fw-bold mb-1">📷 Photo optionnelle</div>
+                  <div class="small-muted">Preuve visuelle (compressée côté serveur).</div>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="glass p-3 h-100">
+                  <div class="fw-bold mb-1">📢 Annonces</div>
+                  <div class="small-muted">Communiqués officiels et avis.</div>
+                </div>
+              </div>
+              <div class="col-md-6">
+                <div class="glass p-3 h-100">
+                  <div class="fw-bold mb-1">🧾 Suivi dossier</div>
+                  <div class="small-muted">Suivi par ID (statut, message).</div>
+                </div>
+              </div>
+            </div>
+
+            <hr class="border-light opacity-10 my-4">
+
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-glow" onclick="go('new')">Nouvelle réclamation</button>
+              <button class="btn btn-outline-glow" onclick="go('announce')">Voir annonces</button>
+              <button class="btn btn-outline-glow" onclick="go('track')">Suivi dossier</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-5">
+          <div class="glass p-4">
+            <h5 class="fw-bold mb-2">À propos</h5>
+            <p class="small-muted mb-3">
+              Application réalisée par <b>DAHO BACHIR MOKHTAR</b>.
+            </p>
+
+            <div class="glass p-3">
+              <div class="fw-bold mb-1">Conseil de test rapide</div>
+              <div class="small-muted">
+                Commence par vérifier <code>/health</code>, ensuite fais un envoi de réclamation.
+              </div>
+            </div>
+
+            <div class="mt-3 small-muted">
+              ⚠️ Pour que ça marche en production, il faut un backend avec URL stable (Cloud Run / Railway).
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- New report -->
+    <section class="section" id="sec-new">
+      <div class="glass p-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <h4 class="fw-bold mb-0">Nouvelle réclamation</h4>
+          <div class="small-muted">Les champs marqués * sont obligatoires.</div>
+        </div>
+
+        <div class="row g-4">
+          <div class="col-lg-5">
+            <div class="mb-3">
+              <label class="form-label">Catégorie *</label>
+              <select class="form-select" id="cat">
+                <option value="Facture">Facture</option>
+                <option value="Coupure">Coupure d'eau</option>
+                <option value="Fuite">Fuite d'eau</option>
+                <option value="Qualite">Qualité de l'eau</option>
+                <option value="Pression">Pression faible</option>
+                <option value="Compteur">Compteur</option>
+                <option value="Autre">Autre</option>
+              </select>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Description *</label>
+              <textarea class="form-control" id="desc" rows="4"
+                placeholder="Décris le problème (quartier, rue, repère…)"></textarea>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Téléphone (optionnel)</label>
+              <input class="form-control" id="phone" placeholder="Ex: 0550xxxxxx">
+              <div class="small-muted mt-1">
+                Note: le navigateur ne peut pas lire automatiquement le numéro SIM (confidentialité).
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Photo (optionnel)</label>
+              <input class="form-control" type="file" id="photo" accept="image/*">
+              <div class="small-muted mt-1">Astuce: une photo légère (< 8MB) envoie plus vite.</div>
+            </div>
+
+            <div class="glass p-3 mb-3">
+              <div class="fw-bold mb-1">Localisation *</div>
+              <div class="small-muted mb-2">
+                Clique “Détecter ma position”, puis ajuste le marqueur si nécessaire.
+              </div>
+              <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-sm btn-outline-glow" onclick="detectLocation()">Détecter ma position</button>
+                <button class="btn btn-sm btn-outline-glow" onclick="resetMarker()">Réinitialiser</button>
+              </div>
+              <div class="small-muted mt-2">
+                Lat: <span id="latText">—</span> | Lon: <span id="lonText">—</span>
+              </div>
+            </div>
+
+            <div class="d-flex gap-2 flex-wrap">
+              <button class="btn btn-glow" onclick="submitReport()">Envoyer</button>
+              <button class="btn btn-outline-glow" onclick="go('home')">Annuler</button>
+            </div>
+
+            <div id="submitResult" class="mt-3"></div>
+          </div>
+
+          <div class="col-lg-7">
+            <div id="mapNewReport"></div>
+            <div class="small-muted mt-2">
+              Carte OpenStreetMap — marqueur déplaçable.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Track report -->
+    <section class="section" id="sec-track">
+      <div class="glass p-4">
+        <h4 class="fw-bold mb-3">Suivi dossier</h4>
+
+        <div class="row g-3 align-items-end">
+          <div class="col-md-6">
+            <label class="form-label">ID dossier</label>
+            <input class="form-control" id="trackId" placeholder="Ex: RPT-12345">
+          </div>
+          <div class="col-md-3">
+            <button class="btn btn-glow w-100" onclick="trackReport()">Rechercher</button>
+          </div>
+        </div>
+
+        <div id="trackResult" class="mt-4"></div>
+      </div>
+    </section>
+
+    <!-- Announcements -->
+    <section class="section" id="sec-announce">
+      <div class="glass p-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <h4 class="fw-bold mb-0">Annonces</h4>
+          <button class="btn btn-outline-glow" onclick="loadAnnouncements()">Actualiser</button>
+        </div>
+
+        <div id="announceList" class="list-group"></div>
+      </div>
+    </section>
+
+    <!-- Status -->
+    <section class="section" id="sec-status">
+      <div class="glass p-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <h4 class="fw-bold mb-0">Carte & état</h4>
+          <button class="btn btn-outline-glow" onclick="checkHealth()">Tester serveur</button>
+        </div>
+
+        <div class="row g-4">
+          <div class="col-lg-7">
+            <div id="mapStatus"></div>
+            <div class="small-muted mt-2">
+              Ici tu pourras plus tard afficher les zones (coupures, fuites confirmées, travaux).
+            </div>
+          </div>
+          <div class="col-lg-5">
+            <div class="glass p-3">
+              <div class="fw-bold mb-2">État serveur</div>
+              <div class="small-muted" id="healthBox">—</div>
+              <hr class="border-light opacity-10">
+              <div class="fw-bold mb-2">Conseils</div>
+              <ul class="small-muted mb-0">
+                <li>Si tu es en 4G, vérifie que le backend est en HTTPS (obligatoire pour GitHub Pages).</li>
+                <li>Si ça bloque, c’est souvent CORS: autoriser l’URL GitHub Pages dans FastAPI.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <footer class="mt-4 text-center small">
+      <div>© ADE Mostaganem — Prototype Web • Réalisé par DAHO BACHIR MOKHTAR</div>
+    </footer>
+  </main>
+
+  <!-- Scripts -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    // -----------------------------
+    // Config
+    // -----------------------------
+    let CONFIG = { baseUrl: "", maintenance:false, message:"" };
+
+    async function loadConfig(showToast=false){
+      try{
+        const res = await fetch("./config.json?ts=" + Date.now(), { cache: "no-store" });
+        if(!res.ok) throw new Error("config.json introuvable");
+        CONFIG = await res.json();
+        document.getElementById("baseUrlText").textContent = CONFIG.baseUrl || "—";
+
+        if(CONFIG.maintenance){
+          document.getElementById("maintMsg").textContent = CONFIG.message || "Maintenance en cours.";
+          showSection("maintenance");
+          return;
+        }
+
+        // init maps once config loaded
+        initMaps();
+
+        // quick health
+        await checkHealth(false);
+
+        if(showToast) toast("Config chargée ✅", "success");
+      }catch(e){
+        toast("Erreur config: " + e.message, "danger");
+      }
+    }
+
+    // -----------------------------
+    // Router (simple)
+    // -----------------------------
+    const sections = ["home","new","track","announce","status","maintenance"];
+    function showSection(name){
+      for(const s of sections){
+        const el = document.getElementById("sec-" + s);
+        if(!el) continue;
+        el.classList.toggle("active", s === name);
+      }
+      // active link
+      ["home","new","track","announce","status"].forEach(k=>{
+        const a = document.getElementById("link-" + k);
+        if(a) a.classList.toggle("active", k===name);
+      });
+
+      // refresh maps if visible
+      setTimeout(()=>{
+        if(name==="new" && mapNew) mapNew.invalidateSize();
+        if(name==="status" && mapStatus) mapStatus.invalidateSize();
+      }, 200);
+    }
+    function go(name){
+      if(name==="announce") loadAnnouncements();
+      showSection(name);
+    }
+
+    // -----------------------------
+    // Toast helper
+    // -----------------------------
+    function toast(msg, type="info"){
+      const id = "t" + Math.random().toString(16).slice(2);
+      const wrap = document.getElementById("toastContainer");
+      const el = document.createElement("div");
+      el.className = `toast align-items-center text-bg-${type} border-0 show mb-2`;
+      el.id = id;
+      el.role="alert";
+      el.innerHTML = `
+        <div class="d-flex">
+          <div class="toast-body">${escapeHtml(msg)}</div>
+          <button type="button" class="btn-close btn-close-white me-2 m-auto" onclick="document.getElementById('${id}').remove()"></button>
+        </div>`;
+      wrap.appendChild(el);
+      setTimeout(()=>{ const n=document.getElementById(id); if(n) n.remove(); }, 4200);
+    }
+    function escapeHtml(s){
+      return String(s).replace(/[&<>\"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    // -----------------------------
+    // Health / connectivity
+    // -----------------------------
+    async function checkHealth(show=true){
+      const dot = document.getElementById("dot");
+      const txt = document.getElementById("connText");
+      const box = document.getElementById("healthBox");
+      if(!CONFIG.baseUrl){
+        dot.classList.remove("ok");
+        txt.textContent = "Connexion: baseUrl vide";
+        if(box) box.textContent = "baseUrl vide";
+        return;
+      }
+      try{
+        const res = await fetch(CONFIG.baseUrl.replace(/\/$/,"") + "/health", { cache:"no-store" });
+        const t = await res.text();
+        if(!res.ok) throw new Error(t);
+        dot.classList.add("ok");
+        txt.textContent = "Connexion: OK";
+        if(box) box.textContent = "OK: " + t;
+        if(show) toast("Serveur OK ✅", "success");
+      }catch(e){
+        dot.classList.remove("ok");
+        txt.textContent = "Connexion: ERREUR";
+        if(box) box.textContent = "Erreur: " + e.message;
+        if(show) toast("Serveur indisponible ❌ (" + e.message + ")", "danger");
+      }
+    }
+
+    function openAdmin(){
+      if(!CONFIG.baseUrl){ toast("baseUrl non défini", "warning"); return; }
+      window.open(CONFIG.baseUrl.replace(/\/$/,"") + "/admin", "_blank");
+    }
+
+    // -----------------------------
+    // Maps
+    // -----------------------------
+    let mapNew=null, markerNew=null;
+    let mapStatus=null, markerStatus=null;
+
+    function initMaps(){
+      // New report map
+      if(!mapNew){
+        mapNew = L.map('mapNewReport', { zoomControl:true }).setView([35.93, 0.09], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(mapNew);
+
+        markerNew = L.marker([35.93, 0.09], { draggable:true }).addTo(mapNew);
+        markerNew.on("dragend", ()=>{
+          const p = markerNew.getLatLng();
+          setLatLon(p.lat, p.lng);
+        });
+        setLatLon(35.93, 0.09);
+      }
+
+      // Status map
+      if(!mapStatus){
+        mapStatus = L.map('mapStatus', { zoomControl:true }).setView([35.93, 0.09], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(mapStatus);
+
+        markerStatus = L.marker([35.93, 0.09]).addTo(mapStatus).bindPopup("Mostaganem");
+      }
+    }
+
+    function setLatLon(lat, lon){
+      document.getElementById("latText").textContent = lat.toFixed(6);
+      document.getElementById("lonText").textContent = lon.toFixed(6);
+      if(markerNew) markerNew.setLatLng([lat, lon]);
+    }
+
+    function resetMarker(){
+      if(!mapNew || !markerNew) return;
+      const p = [35.93, 0.09];
+      markerNew.setLatLng(p);
+      mapNew.setView(p, 13);
+      setLatLon(p[0], p[1]);
+      toast("Marqueur réinitialisé", "info");
+    }
+
+    async function detectLocation(){
+      if(!navigator.geolocation){
+        toast("Géolocalisation non supportée par ce navigateur", "warning");
+        return;
+      }
+      toast("Demande de position…", "info");
+      navigator.geolocation.getCurrentPosition(
+        (pos)=>{
+          const lat = pos.coords.latitude;
+          const lon = pos.coords.longitude;
+          setLatLon(lat, lon);
+          if(mapNew) mapNew.setView([lat, lon], 16);
+          toast("Position détectée ✅", "success");
+        },
+        (err)=>{
+          toast("Erreur GPS: " + err.message, "danger");
+        },
+        { enableHighAccuracy:true, timeout:12000, maximumAge:0 }
+      );
+    }
+
+    // -----------------------------
+    // API calls
+    // -----------------------------
+    function api(path){
+      const base = CONFIG.baseUrl.replace(/\/$/,"");
+      return base + path;
+    }
+
+    async function submitReport(){
+      const category = document.getElementById("cat").value;
+      const description = document.getElementById("desc").value.trim();
+      const phone = document.getElementById("phone").value.trim();
+      const photo = document.getElementById("photo").files[0] || null;
+
+      const lat = parseFloat(document.getElementById("latText").textContent);
+      const lon = parseFloat(document.getElementById("lonText").textContent);
+
+      if(!CONFIG.baseUrl){
+        toast("baseUrl non défini dans config.json", "danger");
+        return;
+      }
+      if(!description){
+        toast("Description obligatoire", "warning");
+        return;
+      }
+      if(Number.isNaN(lat) || Number.isNaN(lon)){
+        toast("Localisation invalide — détecte ta position", "warning");
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append("category", category);
+      fd.append("description", description);
+      fd.append("lat", String(lat));
+      fd.append("lon", String(lon));
+      if(phone) fd.append("phone", phone);
+      if(photo) fd.append("photo", photo);
+
+      const box = document.getElementById("submitResult");
+      box.innerHTML = `<div class="small-muted">Envoi en cours…</div>`;
+
+      try{
+        const res = await fetch(api("/api/reports"), { method:"POST", body: fd });
+        const text = await res.text();
+        if(!res.ok) throw new Error(text);
+        const data = JSON.parse(text);
+
+        const id = data.report_id || data.id || "(ID inconnu)";
+        box.innerHTML = `
+          <div class="alert alert-success">
+            ✅ Réclamation envoyée.<br>
+            <b>ID dossier:</b> <code>${escapeHtml(id)}</code>
+          </div>
+        `;
+        toast("Réclamation envoyée ✅", "success");
+        // proposer d'aller au suivi
+        document.getElementById("trackId").value = id;
+      }catch(e){
+        box.innerHTML = `
+          <div class="alert alert-danger">
+            ❌ Erreur envoi: <br><pre style="white-space:pre-wrap">${escapeHtml(e.message)}</pre>
+          </div>
+        `;
+        toast("Erreur envoi ❌", "danger");
+      }
+    }
+
+    async function trackReport(){
+      const id = document.getElementById("trackId").value.trim();
+      const out = document.getElementById("trackResult");
+      out.innerHTML = "";
+
+      if(!id){ toast("Entre un ID dossier", "warning"); return; }
+      if(!CONFIG.baseUrl){ toast("baseUrl non défini", "danger"); return; }
+
+      out.innerHTML = `<div class="small-muted">Recherche…</div>`;
+      try{
+        const res = await fetch(api("/api/reports/" + encodeURIComponent(id)), { cache:"no-store" });
+        const text = await res.text();
+        if(!res.ok) throw new Error(text);
+        const data = JSON.parse(text);
+
+        out.innerHTML = `
+          <div class="glass p-3">
+            <div class="fw-bold">Dossier <code>${escapeHtml(id)}</code></div>
+            <div class="small-muted mt-1">
+              <b>Statut:</b> ${escapeHtml(data.status || "—")}<br>
+              <b>Catégorie:</b> ${escapeHtml(data.category || "—")}<br>
+              <b>Description:</b> ${escapeHtml(data.description || "—")}<br>
+              <b>Téléphone:</b> ${escapeHtml(data.phone || "—")}<br>
+              <b>Créé le:</b> ${escapeHtml(data.created_at || "—")}
+            </div>
+          </div>
+        `;
+        toast("Dossier trouvé ✅", "success");
+      }catch(e){
+        out.innerHTML = `
+          <div class="alert alert-danger">
+            ❌ Erreur: <pre style="white-space:pre-wrap">${escapeHtml(e.message)}</pre>
+          </div>`;
+        toast("Dossier introuvable ❌", "danger");
+      }
+    }
+
+    async function loadAnnouncements(){
+      const list = document.getElementById("announceList");
+      list.innerHTML = `<div class="small-muted">Chargement…</div>`;
+
+      if(!CONFIG.baseUrl){
+        list.innerHTML = `<div class="alert alert-warning">baseUrl non défini</div>`;
+        return;
+      }
+
+      try{
+        const res = await fetch(api("/api/announcements"), { cache:"no-store" });
+        const text = await res.text();
+        if(!res.ok) throw new Error(text);
+        const arr = JSON.parse(text);
+
+        if(!Array.isArray(arr) || arr.length===0){
+          list.innerHTML = `<div class="small-muted">Aucune annonce.</div>`;
+          return;
+        }
+
+        list.innerHTML = "";
+        for(const a of arr){
+          const title = a.title || "Annonce";
+          const body  = a.body || a.message || "";
+          const date  = a.created_at || a.date || "";
+          const item = document.createElement("div");
+          item.className="list-group-item rounded-3 mb-2";
+          item.innerHTML = `
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <div class="fw-bold">${escapeHtml(title)}</div>
+              <div class="small-muted">${escapeHtml(date)}</div>
+            </div>
+            <div class="small-muted mt-2">${escapeHtml(body)}</div>
+          `;
+          list.appendChild(item);
+        }
+      }catch(e){
+        list.innerHTML = `
+          <div class="alert alert-danger">
+            ❌ Erreur annonces: <pre style="white-space:pre-wrap">${escapeHtml(e.message)}</pre>
+          </div>`;
+      }
+    }
+
+    // -----------------------------
+    // Init
+    // -----------------------------
+    window.addEventListener("load", async ()=>{
+      await loadConfig(false);
+    });
+  </script>
+</body>
+</html>
